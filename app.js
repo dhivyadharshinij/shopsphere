@@ -1,41 +1,541 @@
+
 const app = document.getElementById("app");
-const cart = new Map();
-let allProducts = [];
-let toastTimer;
-document.getElementById("year").textContent = new Date().getFullYear();
 
-const money = n => "₹" + Number(n).toLocaleString("en-IN", {maximumFractionDigits:0});
-function notify(message){const el=document.getElementById("toast");el.textContent=message;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),2200)}
-function updateCart(){document.getElementById("cartCount").textContent=[...cart.values()].reduce((a,b)=>a+b.qty,0)}
-async function api(path, options={}){const r=await fetch(path,{headers:{"Content-Type":"application/json"},...options});const data=await r.json();if(!r.ok)throw new Error(data.error||"Something went wrong");return data}
-function route(){const path=location.pathname;document.querySelectorAll("[data-link]").forEach(a=>a.classList.toggle("active",a.getAttribute("href")===path));if(path==="/about")renderAbout();else if(path==="/cart")renderCart();else renderShop()}
-document.addEventListener("click",e=>{const a=e.target.closest("[data-link]");if(a){e.preventDefault();history.pushState({}, "",a.href);route()}});
-window.addEventListener("popstate",route);
-document.getElementById("cartButton").addEventListener("click",()=>{history.pushState({}, "", "/cart");route()});
+const defaultProducts = [
+  {
+    id: 1,
+    name: "Wireless Headphones",
+    category: "Electronics",
+    price: 1499,
+    rating: 4.5,
+    description: "Enjoy high-quality wireless sound.",
+    image: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=600"
+  },
+  {
+    id: 2,
+    name: "Smart Watch",
+    category: "Electronics",
+    price: 2499,
+    rating: 4.4,
+    description: "A stylish watch for everyday use.",
+    image: "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600"
+  },
+  {
+    id: 3,
+    name: "Travel Backpack",
+    category: "Accessories",
+    price: 999,
+    rating: 4.6,
+    description: "A comfortable backpack for travel.",
+    image: "https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=600"
+  },
+  {
+    id: 4,
+    name: "Digital Camera",
+    category: "Electronics",
+    price: 12999,
+    rating: 4.8,
+    description: "Capture your favourite memories.",
+    image: "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?w=600"
+  },
+  {
+    id: 5,
+    name: "Sunglasses",
+    category: "Accessories",
+    price: 699,
+    rating: 4.3,
+    description: "Classic sunglasses for everyday style.",
+    image: "https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=600"
+  },
+  {
+    id: 6,
+    name: "Coffee Mug",
+    category: "Home",
+    price: 299,
+    rating: 4.7,
+    description: "Enjoy your favourite coffee.",
+    image: "https://images.unsplash.com/photo-1514228742587-6b1558fcca3d?w=600"
+  }
+];
 
-async function renderShop(){
- app.innerHTML=`<section class="hero"><div class="hero-inner"><div><div class="eyebrow">Thoughtfully selected essentials</div><h1>Find your everyday favourites.</h1><p>Explore a curated collection of useful products. Search, filter and sort the catalogue, then add your favourites to the cart.</p></div><div class="hero-icon" aria-hidden="true">🛍️</div></div></section>
- <section class="content"><div class="section-head"><div><h2>Product catalogue</h2><p id="resultCount">Loading products…</p></div><button class="secondary" id="addToggle">＋ Add product</button></div>
- <div id="addArea"></div><div class="tools"><input id="search" placeholder="Search products…" aria-label="Search products"><select id="category" aria-label="Filter category"><option>All</option></select><select id="sort" aria-label="Sort products"><option value="featured">Featured</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="rating">Top rated</option></select></div><div class="grid" id="productGrid"><div class="loading">Loading catalogue…</div></div></section>`;
- const categories=await api("/api/categories");document.getElementById("category").innerHTML=categories.map(c=>`<option>${escapeHtml(c)}</option>`).join("");
- document.getElementById("addToggle").onclick=()=>showAddForm();
- ["search","category","sort"].forEach(id=>document.getElementById(id).addEventListener(id==="search"?"input":"change",loadProducts));
- await loadProducts();
+function loadData(key, fallback) {
+  try {
+    const saved = localStorage.getItem(key);
+    return saved ? JSON.parse(saved) : fallback;
+  } catch {
+    return fallback;
+  }
 }
-function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-async function loadProducts(){
- const q=new URLSearchParams({search:document.getElementById("search").value,category:document.getElementById("category").value,sort:document.getElementById("sort").value});
- try{allProducts=await api("/api/products?"+q);document.getElementById("resultCount").textContent=`Showing ${allProducts.length} product${allProducts.length===1?"":"s"}`;const grid=document.getElementById("productGrid");
- grid.innerHTML=allProducts.length?allProducts.map(p=>`<article class="product"><div class="product-art" aria-hidden="true">${escapeHtml(p.emoji)}</div><div class="product-body"><div class="category">${escapeHtml(p.category)}</div><h3>${escapeHtml(p.name)}</h3><p>${escapeHtml(p.description)}</p><div class="product-bottom"><div><div class="price">${money(p.price)}</div><div class="rating">★ ${Number(p.rating).toFixed(1)}</div></div><button class="primary" data-add="${p.id}">Add to cart</button></div></div></article>`).join(""):`<div class="empty">No products found. Try another search.</div>`;
- grid.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>addToCart(Number(b.dataset.add)));
- }catch(err){document.getElementById("productGrid").innerHTML=`<div class="empty">${escapeHtml(err.message)}. Please refresh the page.</div>`}
+
+let products = loadData("shopProducts", defaultProducts);
+let cart = loadData("shopCart", {});
+
+const money = n =>
+  "₹" + Number(n).toLocaleString("en-IN");
+
+function saveData() {
+  localStorage.setItem("shopProducts", JSON.stringify(products));
+  localStorage.setItem("shopCart", JSON.stringify(cart));
 }
-function addToCart(id){const p=allProducts.find(x=>x.id===id);if(!p)return;const old=cart.get(id);cart.set(id,{product:p,qty:(old?.qty||0)+1});updateCart();notify("Added to cart")}
-function showAddForm(){const area=document.getElementById("addArea");area.innerHTML=`<div class="panel" style="margin-bottom:20px"><h2>Add a catalogue product</h2><form class="form" id="productForm"><label>Product name<input name="name" required maxlength="80" placeholder="e.g. Canvas Tote Bag"></label><label>Category<input name="category" required maxlength="40" placeholder="e.g. Accessories"></label><label>Price (₹)<input name="price" required type="number" min="0" step="1"></label><label>Emoji icon<input name="emoji" maxlength="4" value="🛍️"></label><label class="wide">Description<textarea name="description" required maxlength="220"></textarea></label><div class="form-actions"><button type="submit" class="primary">Save product</button></div></form></div>`;
- document.getElementById("productForm").onsubmit=async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target));try{await api("/api/products",{method:"POST",body:JSON.stringify(data)});notify("Product saved");area.innerHTML="";await loadProducts()}catch(err){notify(err.message)}}
+
+function escapeHTML(value) {
+  return String(value).replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[char]);
 }
-function renderAbout(){app.innerHTML=`<section class="content"><div class="panel"><div class="eyebrow">About the project</div><h2>ShopSphere — Full-Stack Product Catalogue</h2><p class="about-copy">ShopSphere is a responsive e-commerce catalogue demonstration built with a Flask REST API, SQLite database and a modular browser-based frontend. Visitors can browse products, search, filter by category, sort by price or rating, add products to a shopping cart and add new products to the catalogue.</p><h3>Technology stack</h3><ul><li>Frontend: HTML5, CSS3 and JavaScript</li><li>Client-side navigation: History API</li><li>Backend: Python Flask REST API</li><li>Database: SQLite</li><li>Deployment: Render (Python web service)</li></ul><h3>Key features</h3><ul><li>Responsive layout for mobile, tablet and desktop</li><li>Product search, category filtering and sorting</li><li>Cart with quantity and total calculation</li><li>Create and delete-ready REST API structure</li><li>Health-check endpoint at <code>/api/health</code></li></ul></div></section>`}
-function renderCart(){const items=[...cart.values()];const total=items.reduce((s,x)=>s+x.product.price*x.qty,0);app.innerHTML=`<section class="content"><div class="section-head"><div><h2>Your shopping cart</h2><p>${items.reduce((s,x)=>s+x.qty,0)} item(s)</p></div><a href="/" data-link class="secondary" style="padding:10px 14px;border-radius:9px">Continue shopping</a></div><div class="panel">${items.length?items.map(x=>`<div class="cart-row"><div><strong>${escapeHtml(x.product.name)}</strong><small>${money(x.product.price)} × ${x.qty}</small></div><div><strong>${money(x.product.price*x.qty)}</strong> <button class="danger" data-remove="${x.product.id}">Remove</button></div></div>`).join("")+`<div class="cart-total"><span>Total</span><span>${money(total)}</span></div><button class="primary" id="checkout">Place demo order</button>`:`<div class="empty">Your cart is empty. Add a product to get started.</div>`}</div></section>`;
- app.querySelectorAll("[data-remove]").forEach(b=>b.onclick=()=>{cart.delete(Number(b.dataset.remove));updateCart();renderCart()});const checkout=document.getElementById("checkout");if(checkout)checkout.onclick=()=>{cart.clear();updateCart();notify("Demo order placed — no payment was collected");renderCart()}
+
+function notify(message) {
+  const toast = document.getElementById("toast");
+
+  if (!toast) return;
+
+  toast.textContent = message;
+  toast.classList.add("show");
+
+  setTimeout(() => {
+    toast.classList.remove("show");
+  }, 2000);
 }
+
+function updateCart() {
+  const count = Object.values(cart)
+    .reduce((sum, qty) => sum + qty, 0);
+
+  const element = document.getElementById("cartCount");
+
+  if (element) {
+    element.textContent = count;
+  }
+
+  saveData();
+}
+
+// PRODUCT CATALOGUE
+
+function renderShop() {
+  app.innerHTML = `
+    <section class="hero">
+      <div class="hero-inner">
+        <div>
+          <div class="eyebrow">
+            THOUGHTFULLY SELECTED ESSENTIALS
+          </div>
+
+          <h1>Find your everyday favourites.</h1>
+
+          <p>
+            Explore our collection of useful products
+            and discover your favourites.
+          </p>
+        </div>
+
+        <div class="hero-icon">🛍️</div>
+      </div>
+    </section>
+
+    <section class="content">
+
+      <div class="section-head">
+        <div>
+          <h2>Product Catalogue</h2>
+          <p id="resultCount"></p>
+        </div>
+
+        <button class="secondary" id="addToggle">
+          + Add Product
+        </button>
+      </div>
+
+      <div id="addArea"></div>
+
+      <div class="tools">
+
+        <input
+          type="text"
+          id="search"
+          placeholder="Search products..."
+        >
+
+        <select id="category"></select>
+
+        <select id="sort">
+          <option value="featured">Featured</option>
+          <option value="low">Price: Low to High</option>
+          <option value="high">Price: High to Low</option>
+          <option value="rating">Top Rated</option>
+        </select>
+
+      </div>
+
+      <div class="grid" id="productGrid"></div>
+
+    </section>
+  `;
+
+  createCategories();
+
+  document.getElementById("addToggle")
+    .onclick = showAddForm;
+
+  document.getElementById("search")
+    .addEventListener("input", loadProducts);
+
+  document.getElementById("category")
+    .addEventListener("change", loadProducts);
+
+  document.getElementById("sort")
+    .addEventListener("change", loadProducts);
+
+  loadProducts();
+}
+
+function createCategories() {
+  const category = document.getElementById("category");
+
+  const categories = [
+    "All",
+    ...new Set(products.map(p => p.category))
+  ];
+
+  category.innerHTML = categories
+    .map(c => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`)
+    .join("");
+}
+
+function loadProducts() {
+  const search = document.getElementById("search")
+    .value.toLowerCase();
+
+  const category = document.getElementById("category").value;
+
+  const sort = document.getElementById("sort").value;
+
+  let filtered = products.filter(p =>
+    (category === "All" || p.category === category) &&
+    (p.name + " " + p.description)
+      .toLowerCase()
+      .includes(search)
+  );
+
+  if (sort === "low") {
+    filtered.sort((a, b) => a.price - b.price);
+  }
+
+  if (sort === "high") {
+    filtered.sort((a, b) => b.price - a.price);
+  }
+
+  if (sort === "rating") {
+    filtered.sort((a, b) => b.rating - a.rating);
+  }
+
+  document.getElementById("resultCount")
+    .textContent = `Showing ${filtered.length} products`;
+
+  const grid = document.getElementById("productGrid");
+
+  grid.innerHTML = filtered.length
+    ? filtered.map(p => `
+      <article class="product">
+
+        <img
+          src="${escapeHTML(p.image)}"
+          alt="${escapeHTML(p.name)}"
+          style="width:100%;height:200px;object-fit:cover"
+          onerror="this.alt='Image unavailable';this.style.display='none'"
+        >
+
+        <div class="product-body">
+
+          <div class="category">
+            ${escapeHTML(p.category)}
+          </div>
+
+          <h3>${escapeHTML(p.name)}</h3>
+
+          <p>${escapeHTML(p.description)}</p>
+
+          <div class="product-bottom">
+
+            <div>
+              <div class="price">${money(p.price)}</div>
+              <div class="rating">★ ${Number(p.rating).toFixed(1)}</div>
+            </div>
+
+            <button class="primary" data-add="${p.id}">
+              Add to Cart
+            </button>
+
+          </div>
+
+        </div>
+
+      </article>
+    `).join("")
+    : `<div class="empty">No products found.</div>`;
+
+  grid.querySelectorAll("[data-add]").forEach(button => {
+    button.onclick = () =>
+      addToCart(Number(button.dataset.add));
+  });
+}
+
+// SHOPPING CART
+
+function addToCart(id) {
+  cart[id] = (cart[id] || 0) + 1;
+
+  updateCart();
+
+  notify("Product added to cart!");
+}
+
+function renderCart() {
+  const items = Object.entries(cart)
+    .map(([id, qty]) => ({
+      product: products.find(p => p.id === Number(id)),
+      qty
+    }))
+    .filter(item => item.product);
+
+  const total = items.reduce(
+    (sum, item) =>
+      sum + item.product.price * item.qty,
+    0
+  );
+
+  app.innerHTML = `
+    <section class="content">
+
+      <h2>Your Shopping Cart</h2>
+
+      <div class="panel">
+
+        ${
+          items.length
+            ? items.map(item => `
+              <div class="cart-row">
+
+                <div>
+                  <strong>${escapeHTML(item.product.name)}</strong>
+                  <small>
+                    ${money(item.product.price)} × ${item.qty}
+                  </small>
+                </div>
+
+                <button class="danger"
+                  data-remove="${item.product.id}">
+                  Remove
+                </button>
+
+              </div>
+            `).join("")
+            : `<p>Your cart is empty.</p>`
+        }
+
+        <h3>Total: ${money(total)}</h3>
+
+        <button class="primary" id="checkout">
+          Place Demo Order
+        </button>
+
+      </div>
+
+    </section>
+  `;
+
+  app.querySelectorAll("[data-remove]").forEach(button => {
+    button.onclick = () => {
+      delete cart[button.dataset.remove];
+      updateCart();
+      renderCart();
+    };
+  });
+
+  const checkout = document.getElementById("checkout");
+
+  if (checkout) {
+    checkout.onclick = () => {
+      cart = {};
+      updateCart();
+      renderCart();
+      notify("Demo order placed!");
+    };
+  }
+}
+
+// ADD NEW PRODUCT
+
+function showAddForm() {
+  const area = document.getElementById("addArea");
+
+  area.innerHTML = `
+    <div class="panel">
+
+      <h2>Add New Product</h2>
+
+      <form id="productForm">
+
+        <label>
+          Product Name
+          <input name="name" required>
+        </label>
+
+        <label>
+          Category
+          <input name="category" required>
+        </label>
+
+        <label>
+          Price
+          <input name="price" type="number" min="1" required>
+        </label>
+
+        <label>
+          Image URL
+          <input name="image" type="url" placeholder="https://..." required>
+        </label>
+
+        <label>
+          Description
+          <textarea name="description" required></textarea>
+        </label>
+
+        <button class="primary" type="submit">
+          Save Product
+        </button>
+
+      </form>
+
+    </div>
+  `;
+
+  document.getElementById("productForm")
+    .onsubmit = event => {
+
+      event.preventDefault();
+
+      const data = Object.fromEntries(
+        new FormData(event.target)
+      );
+
+      if (!data.image.startsWith("https://")) {
+        notify("Please enter a valid HTTPS image URL.");
+        return;
+      }
+
+      products.push({
+        id: Math.max(0, ...products.map(p => p.id)) + 1,
+        name: data.name.trim(),
+        category: data.category.trim(),
+        price: Number(data.price),
+        image: data.image,
+        description: data.description.trim(),
+        rating: 0
+      });
+
+      saveData();
+
+      area.innerHTML = "";
+
+      createCategories();
+      loadProducts();
+
+      notify("Product added successfully!");
+    };
+}
+
+// ABOUT PAGE
+
+function renderAbout() {
+  app.innerHTML = `
+    <section class="content">
+
+      <div class="panel">
+
+        <h2>About ShopSphere</h2>
+
+        <p>
+          ShopSphere is an online product catalogue
+          designed to make shopping simple and easy.
+        </p>
+
+        <h3>Technologies Used</h3>
+
+        <ul>
+          <li>HTML</li>
+          <li>CSS</li>
+          <li>JavaScript</li>
+          <li>Local Storage</li>
+        </ul>
+
+        <h3>Features</h3>
+
+        <ul>
+          <li>Product catalogue</li>
+          <li>Product images</li>
+          <li>Search and filtering</li>
+          <li>Shopping cart</li>
+          <li>Add new products</li>
+        </ul>
+
+      </div>
+
+    </section>
+  `;
+}
+
+// NAVIGATION
+
+function route() {
+  const page = location.hash.replace("#", "");
+
+  if (page === "cart") {
+    renderCart();
+  } else if (page === "about") {
+    renderAbout();
+  } else {
+    renderShop();
+  }
+}
+
+document.addEventListener("click", event => {
+  const link = event.target.closest("[data-link]");
+
+  if (link) {
+    event.preventDefault();
+
+    const href = link.getAttribute("href");
+
+    if (href.includes("cart")) {
+      location.hash = "cart";
+    } else if (href.includes("about")) {
+      location.hash = "about";
+    } else {
+      location.hash = "shop";
+    }
+  }
+});
+
+const cartButton = document.getElementById("cartButton");
+
+if (cartButton) {
+  cartButton.onclick = () => {
+    location.hash = "cart";
+  };
+}
+
+window.addEventListener("hashchange", route);
+
+const year = document.getElementById("year");
+
+if (year) {
+  year.textContent = new Date().getFullYear();
+}
+
 route();
+updateCart();
