@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="ShopSphere — a clean, responsive product catalogue capstone project.">
+  <meta name="theme-color" content="#172554">
+  <title>ShopSphere | Product Catalogue</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" data-link><span class="brand-mark">S</span> ShopSphere</a>
+    <nav aria-label="Main navigation">
+      <a href="/" data-link>Shop</a><a href="/about" data-link>About</a>
+    </nav>
+    <button class="cart-pill" id="cartButton" aria-label="View cart">🛒 <span id="cartCount">0</span></button>
+  </header>
+  <main id="app" tabindex="-1"></main>
+  <footer><span>© <span id="year"></span> ShopSphere</span><span>Full-Stack Web Development Capstone</span></footer>
+  <div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
